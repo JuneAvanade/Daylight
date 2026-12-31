@@ -53,3 +53,58 @@ To trace a change, search the project (Ctrl+Shift+F) for its Change ID. You will
 | CHG-20261231-004 | Task 6 | Foundation | Places for the other chats to connect: placeholder scripts and stylesheets, empty spots on the page, agenda lines, calendar marks, redraw and every-minute events. The page now loads the travel engine. | [index.html](./index.html), [app.js](./app.js), [agenda.js](./agenda.js), [agenda.css](./agenda.css), [recurrence.js](./recurrence.js), [travel-ui.js](./travel-ui.js), [planb.js](./planb.js), [backup.js](./backup.js) | Tested |
 
 **Status:** tested in the built-in browser with a faked forecast. Old and new builds gave the same screens and saved data, with identical screenshots at 1280, 900 and 375 px. Not tested: a real phone and a real screen reader.
+
+## Phase 1, Chat 01: Task editor and checklists
+
+- **Before changes:** Git commit `e01422b`
+- **After changes:** Git commit `3f8c26b`
+- **Change IDs:** numbers starting with 1 belong to Chat 01
+
+| Change ID | Review item | Type | Change | Files | Status |
+|---|---|---|---|---|---|
+| CHG-20261231-101 | Checklist | New feature | Checklist editor, reusable for Plan B: add, edit, remove, reorder and tick steps, with a count such as 2/4 completed. Cancelling changes nothing. On narrow screens the step buttons move below the text. | [checklist.js](./checklist.js), [index.html](./index.html), [style.css](./style.css) | Tested |
+| CHG-20261231-102 | Editor | New feature | Optional task sections: start time, deadline, priority, checklist and repeat. A new task shows them closed and notes don't show them. A section opens when it holds something or stops a save. | [editor.js](./editor.js), [index.html](./index.html), [style.css](./style.css) | Tested |
+| CHG-20261231-103 | Integration | Foundation | Other chats can add task fields to the editor through the events daylight:editor-open and daylight:editor-save. | [editor.js](./editor.js), [index.html](./index.html) | Tested with a stand-in module |
+
+**Status:** tested in the built-in browser. The repeat choice works now that Chat 02's engine is merged. Not tested: a real phone, a screen reader and the Escape key.
+
+## Phase 1, Chat 02: Recurrence engine
+
+- **Before changes:** Git commit `e01422b`
+- **After changes:** Git commit `2204bbc`
+- **Change IDs:** numbers starting with 2 belong to Chat 02
+
+| Change ID | Review item | Type | Change | Files | Status |
+|---|---|---|---|---|---|
+| CHG-20261231-201 | Recurrence | New feature | Daily, weekly and monthly repeats. A repeat is one rule, and future dates are worked out when shown, not stored. Each date has its own checklist, and monthly repeats use the last day of short months. | [recurrence.js](./recurrence.js), [recurrence.test.html](./recurrence.test.html) | Tested |
+| CHG-20261231-202 | Recurrence | New feature | Repeats that are due (today, or up to a year back) are saved as ordinary tasks, once, also after a refresh or with two tabs open. | [recurrence.js](./recurrence.js) | Tested |
+| CHG-20261231-203 | Recurrence | New feature | Editing "this and future ones" splits the repeat. Completed tasks are kept as they were. | [recurrence.js](./recurrence.js) | Tested |
+| CHG-20261231-204 | Recurrence | New feature | Asks "this one only" or "this and future ones" when a repeating task is edited or deleted. | [recurrence.js](./recurrence.js) | Tested |
+
+**Status:** tested with [recurrence.test.html](./recurrence.test.html). Chat 02 added no notes, so this section was written during integration.
+
+## Phase 1, Chat 04: Hourly weather engine
+
+- **Before changes:** Git commit `e01422b`
+- **After changes:** Git commit `9113dbe`
+- **Change IDs:** numbers starting with 4 belong to Chat 04
+
+| Change ID | Review item | Type | Change | Files | Status |
+|---|---|---|---|---|---|
+| CHG-20261231-401 | Hourly rain | New feature | Rain chance for a timed activity at any saved place and time zone. The city forecast request now includes hourly data, and other places are requested only when needed. Missing data is reported as unavailable, not 0%. Nothing new on screen yet. | [rain-forecast.js](./rain-forecast.js), [app.js](./app.js), [index.html](./index.html) | Tested |
+
+**Status:** tested in Edge with live and simulated Open-Meteo replies. Not tested: other browsers.
+
+## Phase 1, Chat 00: Integration of the first wave
+
+- **Before changes:** Git commit `e01422b` plus `9113dbe` (Chat 04), `3f8c26b` (Chat 01) and `2204bbc` (Chat 02)
+- **After changes:** The Git commit that names these IDs in its message
+
+| Change ID | Review item | Type | Change | Files | Status |
+|---|---|---|---|---|---|
+| CHG-20261231-005 | Integration | Bug fix | Deleting a repeating task asks one question instead of two. | [editor.js](./editor.js) | Tested |
+| CHG-20261231-006 | Integration | Bug fix | A repeating task moved past its last day can be edited again. | [editor.js](./editor.js) | Tested |
+| CHG-20261231-007 | Integration | Bug fix | The editor shows the task's own date, so editing it from another day's list doesn't move it. | [editor.js](./editor.js) | Tested |
+| CHG-20261231-008 | Integration | Cleanup | The editor and the recurrence engine now save tasks with the same code. | [core.js](./core.js), [recurrence.js](./recurrence.js) | Tested |
+
+**Status:** tested in the built-in browser with a faked forecast. Not tested: a real phone, a screen reader and the Escape key.

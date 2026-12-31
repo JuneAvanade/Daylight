@@ -156,6 +156,16 @@ function repeatOpen(records,{seriesId,occurrenceDate}) {
   return !!rule && !rule.excluded?.includes(occurrenceDate) && !(rule.until && occurrenceDate > rule.until)
     && !records.some(item => item.seriesId === seriesId && item.occurrenceDate === occurrenceDate);
 }
+// [CHG-20261231-008] The record to save for a new or edited entry. The recurrence engine uses it too.
+function recordFor(original, replacement) {
+  const {virtual,...fields} = replacement;
+  const record = {...fields,id:original?.id ?? crypto.randomUUID(),revision:(original?.revision ?? 0) + 1};
+  // [CHG-20261231-002] A timed task keeps the city it was planned in, so changing city never moves it.
+  if (record.type === 'Task' && (record.time || record.deadlineDate || record.outdoor)) {
+    record.location ??= {name:city.name,latitude:city.latitude,longitude:city.longitude,timezone:city.timezone};
+  }
+  return record;
+}
 // Adds (original is null), replaces, or deletes (replacement is null) one record.
 function changeEntry(original, replacement) {
   return changeEntries(latest => {
@@ -166,12 +176,7 @@ function changeEntry(original, replacement) {
       if (index >= 0) latest.splice(index,1);
       return;
     }
-    const {virtual,...fields} = replacement;
-    const record = {...fields,id:original?.id ?? crypto.randomUUID(),revision:(original?.revision ?? 0) + 1};
-    // [CHG-20261231-002] A timed task keeps the city it was planned in, so changing city never moves it.
-    if (record.type === 'Task' && (record.time || record.deadlineDate || record.outdoor)) {
-      record.location ??= {name:city.name,latitude:city.latitude,longitude:city.longitude,timezone:city.timezone};
-    }
+    const record = recordFor(original,replacement);
     if (index < 0) latest.push(record);
     else latest[index] = record;
   });
