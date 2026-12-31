@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang='en'>
+<meta charset='utf-8'>
+<title>Travel engine tests</title>
+<body>
+<pre id='output'>Tests did not run. Check the browser console.</pre>
+<script src='travel.js'></script>
+<script>
+// [CHG-20261231-301][CHG-20261231-302][CHG-20261231-303] Open this file in a browser to run the tests.
+const {readMinutes,departureTimes,formatTime,trafficUrl,routeUrl} = travelEngine;
+const results = [];
+// Without this, JSON would report NaN and undefined as null.
+const text = value => JSON.stringify(value,(key,item) => item === undefined || Number.isNaN(item) ? String(item) : item);
+function check(name, actual, expected) {
+  const got = text(actual);
+  const want = text(expected);
+  results.push(got === want ? `PASS ${name}` : `FAIL ${name}\n  expected ${want}\n  actual   ${got}`);
+}
+// [start preparing, leave at]
+function times(input) {
+  const result = departureTimes(input);
+  return result && [result.startPreparingAt,result.leaveAt].map(({date,time}) => `${date} ${time}`);
+}
+
+const dinner = {date:'2026-12-31',time:'19:00',travelMinutes:40,preparationMinutes:20,bufferMinutes:10};
+check('7:00 PM example',times(dinner),['2026-12-31 17:50','2026-12-31 18:10']);
+check('7:00 PM example, as displayed',
+  [departureTimes(dinner).startPreparingAt.time,departureTimes(dinner).leaveAt.time].map(formatTime),['5:50 PM','6:10 PM']);
+check('defaults: travel 0, preparation 15, buffer 10',times({date:'2026-12-31',time:'19:00'}),['2026-12-31 18:35','2026-12-31 18:50']);
+check('zero travel',times({...dinner,travelMinutes:0}),['2026-12-31 18:30','2026-12-31 18:50']);
+check('all durations zero',times({...dinner,travelMinutes:0,preparationMinutes:0,bufferMinutes:0}),['2026-12-31 19:00','2026-12-31 19:00']);
+check('midnight, into the previous year',times({date:'2027-01-01',time:'00:30',travelMinutes:40}),['2026-12-31 23:25','2026-12-31 23:40']);
+check('only preparation crosses midnight, short month',times({date:'2026-03-01',time:'00:20'}),['2026-02-28 23:55','2026-03-01 00:10']);
+check('leap day',times({date:'2028-03-01',time:'00:00'}),['2028-02-29 23:35','2028-02-29 23:50']);
+check('number text from form fields',times({...dinner,travelMinutes:'40',preparationMinutes:'20',bufferMinutes:'10'}),times(dinner));
+check('empty fields use defaults',times({date:'2026-12-31',time:'19:00',travelMinutes:'',preparationMinutes:null}),['2026-12-31 18:35','2026-12-31 18:50']);
+
+for (const value of [-1,1.5,NaN,Infinity,1441,'-5','1.5','abc','1e2',' ',true,{},[]]) {
+  const label = `invalid duration (${typeof value}) ${JSON.stringify(String(value))}`;
+  check(label,[readMinutes(value,15),departureTimes({...dinner,travelMinutes:value})],[null,null]);
+}
+for (const [date,time] of [['2026-12-31',''],['2026-12-31',undefined],['','19:00'],['2026-02-30','19:00'],['31/12/2026','19:00'],['2026-12-31','24:00'],['2026-12-31','7:00']]) {
+  check(`no result for date "${date}" time "${time}"`,departureTimes({date,time}),null);
+}
+check('no input',departureTimes(),null);
+check('midnight and noon labels',['00:05','12:00','23:59','25:00'].map(formatTime),['12:05 AM','12:00 PM','11:59 PM',null]);
+
+check('traffic URL for Kuala Lumpur',trafficUrl({name:'Kuala Lumpur',latitude:3.139,longitude:101.687}),
+  'https://www.google.com/maps/@?api=1&map_action=map&center=3.139%2C101.687&zoom=12&layer=traffic');
+check('negative coordinates',new URL(trafficUrl({latitude:-33.4489,longitude:-70.6693})).searchParams.get('center'),'-33.4489,-70.6693');
+check('zero coordinates are valid',new URL(trafficUrl({latitude:0,longitude:0})).searchParams.get('center'),'0,0');
+check('missing or invalid coordinates',
+  [undefined,null,{},{latitude:3.1},{latitude:'3.1',longitude:101},{latitude:null,longitude:null},{latitude:91,longitude:0},{latitude:0,longitude:181}].map(trafficUrl),
+  Array(8).fill(null));
+
+check('route URL',routeUrl('Suria KLCC, Kuala Lumpur'),
+  'https://www.google.com/maps/dir/?api=1&destination=Suria+KLCC%2C+Kuala+Lumpur&travelmode=driving');
+const place = 'Café A & B, Lot 1/2 #3 + 100% ?x=1&origin=here 茶室';
+const route = new URL(routeUrl(`  ${place}  `));
+check('special characters survive encoding',route.searchParams.get('destination'),place);
+check('destination cannot add parameters',[...route.searchParams.keys()],['api','destination','travelmode']);
+check('missing destination',[undefined,null,'','   ',42].map(routeUrl),Array(5).fill(null));
+
+const failed = results.filter(line => line.startsWith('FAIL')).length;
+document.getElementById('output').textContent = [`${results.length - failed} passed, ${failed} failed`,...results].join('\n');
+</script>
+</body></html>

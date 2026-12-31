@@ -24,3 +24,17 @@ To trace a change, search the project (Ctrl+Shift+F) for its Change ID. You will
 | CHG-20261231-11 | #13 | Usability | On phones, the calendar shows the weather icon above a 12px temperature. | [style.css](./style.css) | Tested |
 
 **Status:** tested in the built-in browser. Not tested: the Escape key on dialogs (the test browser ignores it) and a real screen reader.
+
+## Phase 1, Chat 03: Travel and preparation engine
+
+- **Before changes:** Git commit `bb8bba2`
+- **After changes:** The Git commit that names these IDs in its message
+- **Change IDs:** numbers starting with 3 belong to Chat 03, so they don't clash with other chats
+
+| Change ID | Review item | Type | Change | Files | Status |
+|---|---|---|---|---|---|
+| CHG-20261231-301 | Part A | New feature | Calculates when to leave and when to start preparing, including across midnight. Defaults: travel 0, preparation 15, buffer 10 minutes. | [travel.js](./travel.js) | Tested |
+| CHG-20261231-302 | Part B | New feature | Builds the Google Maps traffic link for a city. | [travel.js](./travel.js) | Tested |
+| CHG-20261231-303 | Part C | New feature | Builds the Google Maps driving route link for a destination. | [travel.js](./travel.js) | Tested |
+
+**Status:** tested with [travel.test.html](./travel.test.html). Not yet connected to the app's screens.
