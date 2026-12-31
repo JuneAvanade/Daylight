@@ -1,2 +1,2 @@
 # Daylight
-daily task monitor
+daylight-weather-calendar
