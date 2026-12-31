@@ -42,6 +42,21 @@
   <label>Type<select id='kind'><option>Task</option><option>Note</option></select></label>
   <label>Date<input type='date' id='when' required min='1000-01-01' max='9999-12-31'></label>
   <label for='content'>Details</label><textarea id='content' required maxlength='4000' rows='4' placeholder='What’s on your mind?'></textarea>
+  <!-- [CHG-20261231-102] Task options, hidden for notes -->
+  <fieldset id='taskOptions'>
+    <details id='scheduleSection'><summary>Schedule and priority</summary>
+      <label>Start time<input type='time' id='taskTime'></label>
+      <div class='pair'><label>Deadline date<input type='date' id='taskDeadlineDate' min='1000-01-01' max='9999-12-31'></label><label>Deadline time<input type='time' id='taskDeadlineTime'></label></div>
+      <label>Priority<select id='taskPriority'><option>Low</option><option>Normal</option><option>High</option></select></label>
+    </details>
+    <details id='checklistSection'><summary>Checklist</summary><div id='taskSteps'></div></details>
+    <!-- [CHG-20261231-103] Sections from other modules go here -->
+    <div id='moreSections'></div>
+    <details id='repeatSection'><summary>Repeat</summary>
+      <label>Repeats<select id='taskRepeat'><option value=''>Does not repeat</option><option value='daily'>Daily</option><option value='weekly'>Weekly</option><option value='monthly'>Monthly</option></select></label>
+      <label id='untilField'>Last day (optional)<input type='date' id='taskUntil' max='9999-12-31'></label>
+    </details>
+  </fieldset>
   <p class='error' id='entryError' role='alert'></p>
   <div class='actions'><button type='button' id='remove'>Delete</button><button class='primary' id='saveButton'>Save entry</button></div>
 </form></dialog>
@@ -54,6 +69,7 @@
 <script src='core.js'></script>
 <script src='travel.js'></script>
 <script src='recurrence.js'></script>
+<script src='checklist.js'></script><!-- [CHG-20261231-101] -->
 <script src='agenda.js'></script>
 <script src='editor.js'></script>
 <script src='travel-ui.js'></script>

@@ -53,3 +53,17 @@ To trace a change, search the project (Ctrl+Shift+F) for its Change ID. You will
 | CHG-20261231-004 | Task 6 | Foundation | Places for the other chats to connect: placeholder scripts and stylesheets, empty spots on the page, agenda lines, calendar marks, redraw and every-minute events. The page now loads the travel engine. | [index.html](./index.html), [app.js](./app.js), [agenda.js](./agenda.js), [agenda.css](./agenda.css), [recurrence.js](./recurrence.js), [travel-ui.js](./travel-ui.js), [planb.js](./planb.js), [backup.js](./backup.js) | Tested |
 
 **Status:** tested in the built-in browser with a faked forecast. Old and new builds gave the same screens and saved data, with identical screenshots at 1280, 900 and 375 px. Not tested: a real phone and a real screen reader.
+
+## Phase 1, Chat 01: Task editor and checklists
+
+- **Before changes:** Git commit `e01422b`
+- **After changes:** The Git commit that names these IDs in its message
+- **Change IDs:** numbers starting with 1 belong to Chat 01
+
+| Change ID | Review item | Type | Change | Files | Status |
+|---|---|---|---|---|---|
+| CHG-20261231-101 | Checklist | New feature | Checklist editor, reusable for Plan B: add, edit, remove, reorder and tick steps, with a count such as 2/4 completed. Cancelling changes nothing. On narrow screens the step buttons move below the text. | [checklist.js](./checklist.js), [index.html](./index.html), [style.css](./style.css) | Tested |
+| CHG-20261231-102 | Editor | New feature | Optional task sections: start time, deadline, priority, checklist and repeat. A new task shows them closed and notes don't show them. A section opens when it holds something or stops a save. | [editor.js](./editor.js), [index.html](./index.html), [style.css](./style.css) | Tested |
+| CHG-20261231-103 | Integration | Foundation | Other chats can add task fields to the editor through the events daylight:editor-open and daylight:editor-save. | [editor.js](./editor.js), [index.html](./index.html) | Tested with a stand-in module |
+
+**Status:** tested in the built-in browser. The repeat choice does nothing until Chat 02's repeat engine is merged. Not tested: a real phone, a screen reader and the Escape key.
