@@ -1,0 +1,26 @@
+# Daylight: Change Notes
+
+- **Date:** 2026-12-31
+- **Requested by:** weijun
+- **Changed by:** AI assistant
+- **Reviewed by:** Pending
+- **Before changes:** Git commit `6bf9c3a`
+- **After changes:** The Git commit right after `6bf9c3a`
+
+To trace a change, search the project (Ctrl+Shift+F) for its Change ID. You will find its row below and each tagged place in the code.
+
+| Change ID | Review item | Type | Change | Files | Status |
+|---|---|---|---|---|---|
+| CHG-20261231-01 | #1 | Bug fix | A failed forecast refresh keeps the old data and shows "Couldn't refresh" with a Retry button. The data is cleared only when the city changes. Only the newest request is used. An empty reply counts as a failure. | [app.js](./app.js) | Tested |
+| CHG-20261231-02 | #2 | Bug fix | After midnight, "today" moves to the new day and the forecast reloads. A day you picked stays selected. The date is checked every minute and when the tab is shown. | [app.js](./app.js) | Tested |
+| CHG-20261231-03 | #3 | Bug fix | Heat warning on hot, wet days. Separate wording for drizzle. Hooded-jacket tip only when rain is possible. Fog is checked before the cold tip. | [app.js](./app.js) | Tested |
+| CHG-20261231-04 | #4 | Bug fix | Keyboard focus is kept after selecting, saving, ticking, deleting, retrying, background refreshes and closing the entry dialog. | [app.js](./app.js) | Tested |
+| CHG-20261231-05 | #6 | Bug fix | Month arrows keep the same day number, limited to the month's last day. | [app.js](./app.js) | Tested |
+| CHG-20261231-06 | #8 | Bug fix | The landscape art no longer stretches. | [style.css](./style.css) | Tested |
+| CHG-20261231-07 | #9 | Usability | The large temperature is labelled "Daily high". The repeated "High" is removed. | [app.js](./app.js), [style.css](./style.css) | Tested |
+| CHG-20261231-08 | #10 | Accessibility | Darker text for dates outside the month (contrast about 2.2:1 to 4.6:1). | [style.css](./style.css) | Tested |
+| CHG-20261231-09 | #11 | Accessibility | Arrow keys move between days, with one tab stop. Dates are read in full and today is marked for screen readers. | [app.js](./app.js) | Tested |
+| CHG-20261231-10 | #12 | Accessibility | Both dialogs have names for screen readers. | [index.html](./index.html) | Tested |
+| CHG-20261231-11 | #13 | Usability | On phones, the calendar shows the weather icon above a 12px temperature. | [style.css](./style.css) | Tested |
+
+**Status:** tested in the built-in browser. Not tested: the Escape key on dialogs (the test browser ignores it) and a real screen reader.

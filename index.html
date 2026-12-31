@@ -28,7 +28,8 @@
   </div>
   <footer>Weather by <a href='https://open-meteo.com/' target='_blank' rel='noopener'>Open-Meteo</a> · Entries saved in this browser</footer>
 </main>
-<dialog id='editor'><form id='entryForm'>
+<!-- [CHG-20261231-10] Dialog name -->
+<dialog id='editor' aria-labelledby='formTitle'><form id='entryForm'>
   <div class='toolbar'><h2 id='formTitle'>Add entry</h2><button type='button' data-close data-icon='close' aria-label='Close'></button></div>
   <label>Type<select id='kind'><option>Task</option><option>Note</option></select></label>
   <label>Date<input type='date' id='when' required min='1000-01-01' max='9999-12-31'></label>
@@ -36,8 +37,9 @@
   <p class='error' id='entryError' role='alert'></p>
   <div class='actions'><button type='button' id='remove'>Delete</button><button class='primary' id='saveButton'>Save entry</button></div>
 </form></dialog>
-<dialog id='locations'><form id='searchForm'>
-  <div class='toolbar'><h2>Weather location</h2><button type='button' data-close data-icon='close' aria-label='Close'></button></div>
+<!-- [CHG-20261231-10] Dialog name -->
+<dialog id='locations' aria-labelledby='locationTitle'><form id='searchForm'>
+  <div class='toolbar'><h2 id='locationTitle'>Weather location</h2><button type='button' data-close data-icon='close' aria-label='Close'></button></div>
   <label>City<input id='query' required minlength='2' placeholder='Search for a city' autofocus></label><button class='primary'>Search</button><div id='results' aria-live='polite'></div>
 </form></dialog>
 <script src='app.js'></script>

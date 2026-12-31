@@ -67,10 +67,15 @@ let entries = [];
 const forecastDays = 14;
 let forecast = {};
 let loading = true;
+// [CHG-20261231-01] Refresh state
+let refreshFailed = false;
+let latestRequest = 0;
 let tab = 'All';
 let editing = null;
 const today = () => new Date().toLocaleDateString('sv-SE',{timeZone:city.timezone});
-let selected = today();
+// [CHG-20261231-02] Remember which day is "today"
+let currentDay = today();
+let selected = currentDay;
 const asDate = key => new Date(key + 'T12:00:00Z');
 const keyOf = date => date.toISOString().slice(0,10);
 const format = (date,options) => date.toLocaleDateString('en-US',{...options,timeZone:'UTC'});
@@ -78,14 +83,34 @@ function select(key) {
   selected = key;
   render();
 }
+// [CHG-20261231-05][CHG-20261231-09] Shared year limit
+const inYearRange = date => date.getUTCFullYear() >= 1000 && date.getUTCFullYear() <= 9999;
+// [CHG-20261231-05] Month arrows keep the day number
 function moveMonth(step) {
   const date = asDate(selected);
-  date.setUTCMonth(date.getUTCMonth()+step,1);
-  if (date.getUTCFullYear() >= 1000 && date.getUTCFullYear() <= 9999) select(keyOf(date));
+  const dayOfMonth = date.getUTCDate();
+  // Day 0 of the following month is the last day of the target month.
+  date.setUTCMonth(date.getUTCMonth()+step+1,0);
+  date.setUTCDate(Math.min(dayOfMonth,date.getUTCDate()));
+  if (inYearRange(date)) select(keyOf(date));
 }
 el('prev').onclick = () => moveMonth(-1);
 el('next').onclick = () => moveMonth(1);
 el('today').onclick = () => select(today());
+// [CHG-20261231-04][CHG-20261231-09] The selected day button
+const selectedDay = () => el('days').querySelector('[aria-pressed="true"]');
+// [CHG-20261231-09] Arrow keys move between days
+const arrowSteps = {ArrowLeft:-1, ArrowRight:1, ArrowUp:-7, ArrowDown:7};
+el('days').onkeydown = event => {
+  const step = arrowSteps[event.key];
+  if (!step || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+  event.preventDefault();
+  const date = asDate(event.target.dataset.key);
+  date.setUTCDate(date.getUTCDate()+step);
+  if (!inYearRange(date)) return;
+  select(keyOf(date));
+  selectedDay().scrollIntoView({block:'nearest'});
+};
 function render() {
   const date = asDate(selected);
   const current = today();
@@ -97,25 +122,40 @@ function render() {
   date.setUTCDate(1);
   date.setUTCDate(1-date.getUTCDay());
   const days = el('days');
+  // [CHG-20261231-04] Note focus before the days are rebuilt
+  const hadFocus = days.contains(document.activeElement);
   days.replaceChildren();
   do {
     const key = keyOf(date);
     const day = document.createElement('button');
     day.className = 'day' + (month !== date.getUTCMonth() ? ' out' : '') + (key === current ? ' current' : '');
+    // [CHG-20261231-09] One tab stop for the calendar
+    day.dataset.key = key;
+    day.tabIndex = key === selected ? 0 : -1;
     day.setAttribute('aria-pressed',key === selected);
-    day.disabled = date.getUTCFullYear()<1000 || date.getUTCFullYear()>9999;
+    // [CHG-20261231-09] Mark today
+    if (key === current) day.setAttribute('aria-current','date');
+    day.disabled = !inYearRange(date);
     const types = ['Task','Note'].filter(type => entries.some(item => item.date === key && item.type === type));
     const info = forecast[key];
-    const summary = info ? `${info.label}, ${info.high === null ? 'high unavailable' : temperature(info.high,'C')}` : '';
-    day.setAttribute('aria-label',[key,...types,summary].join(' ').trim());
+    // [CHG-20261231-09] Readable date label
+    const summary = info ? `${info.label}, ${info.high === null ? 'high unavailable' : 'high ' + temperature(info.high,'C')}` : '';
+    const name = format(date,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
+    day.setAttribute('aria-label',[name,...types.map(type => `has ${type.toLowerCase()}s`),summary].filter(Boolean).join(', '));
     day.innerHTML = `<span>${date.getUTCDate()}</span><div class='dots'>${types.map(type => `<i class='${type}'></i>`).join('')}</div>`;
     if (info) day.innerHTML += `<small>${weatherIcon(info.code)}${temperature(info.high)}</small>`;
     day.onclick = () => select(key);
     days.append(day);
     date.setUTCDate(date.getUTCDate()+1);
   } while (date.getUTCMonth() === month || date.getUTCDay() !== 0);
+  // [CHG-20261231-04] Restore focus to the calendar
+  if (hadFocus) selectedDay().focus({preventScroll:true});
   showAgenda();
   showWeather();
+}
+// [CHG-20261231-04] Focus a task, or the next control available
+function focusEntry(id) {
+  (el(id) ?? el('entries').querySelector('button'))?.focus({preventScroll:true});
 }
 function showAgenda() {
   document.querySelectorAll('[data-tab]').forEach(button => {
@@ -124,6 +164,9 @@ function showAgenda() {
     button.onclick = () => { tab = button.dataset.tab; showAgenda(); };
   });
   const list = el('entries');
+  // [CHG-20261231-04] Note focus before the list is rebuilt
+  const hadFocus = list.contains(document.activeElement);
+  const focusedId = document.activeElement?.id;
   list.replaceChildren();
   for (const item of entries) {
     if (item.date !== selected || (tab !== 'All' && tab !== item.type)) continue;
@@ -132,19 +175,27 @@ function showAgenda() {
     if (item.type === 'Task') {
       const check = document.createElement('input');
       check.type = 'checkbox';
+      // [CHG-20261231-04] ID used to restore focus
+      check.id = 'check-' + item.id;
       check.checked = item.done;
       check.setAttribute('aria-label','Complete ' + item.text);
       check.onchange = async () => {
         const done = check.checked;
+        // [CHG-20261231-04] Disabling drops focus, so note it first.
+        const wasFocused = document.activeElement === check;
         check.checked = item.done;
         check.disabled = true;
         const result = await changeEntry(item,{...item,done});
         el('agendaError').textContent = result === 'failed' ? saveFailed : result === 'conflict' ? conflict : '';
         render();
+        // [CHG-20261231-04] Restore focus to the checkbox
+        if (wasFocused && document.activeElement === document.body) focusEntry(check.id);
       };
       row.append(check);
     } else row.innerHTML = icon('note');
     const edit = document.createElement('button');
+    // [CHG-20261231-04] ID used to restore focus
+    edit.id = 'edit-' + item.id;
     edit.textContent = item.text;
     edit.title = 'Edit ' + item.type.toLowerCase();
     edit.onclick = () => openEditor(item);
@@ -156,8 +207,16 @@ function showAgenda() {
     list.innerHTML = `<div class='empty'><img src='notebook.svg' alt=''><b>${tab === 'All' ? 'Nothing planned yet' : `No ${noun}s yet`}</b><p>${tab === 'All' ? 'Add a task or note for this day.' : `Add a ${noun} for this day.`}</p><button>${icon('plus')}Add ${noun}</button></div>`;
     list.querySelector('button').onclick = () => openEditor();
   }
+  // [CHG-20261231-04] Restore focus to the list
+  if (hadFocus) focusEntry(focusedId);
 }
 el('quick').onclick = el('add').onclick = () => openEditor();
+// [CHG-20261231-04] The control that opened the editor may have been re-rendered while it was open.
+el('editor').onclose = () => {
+  const focused = document.activeElement;
+  // Focus can still be on a now-hidden dialog control when this runs.
+  if (focused === document.body || el('editor').contains(focused)) selectedDay().focus({preventScroll:true});
+};
 function openEditor(item = null) {
   editing = item;
   el('entryError').textContent = '';
@@ -230,22 +289,29 @@ function weatherIcon(code) {
   const drops = code >= 90 ? `<path fill='#ffb321' d='M34 41h12L34 54h8L24 71l5-14h-6z'/>` : condition(code) === 'Snow' ? `<path stroke='white' stroke-width='4' d='M20 46h30M35 31v30M24 35l22 22M24 57l22-22'/>` : `<path stroke='#408ae2' stroke-width='4' stroke-linecap='round' d='M21 60l-3 6M36 60l-3 6M51 60l-3 6'/>`;
   return `<svg viewBox='0 0 72 72' aria-hidden='true'><g transform='${code ? 'translate(28 28) scale(.9)' : 'translate(36 36) scale(1.15)'}'>${code <= 2 ? sun : ''}</g>${code ? cloud : ''}${code >= 50 ? drops : ''}</svg>`;
 }
+// [CHG-20261231-04] Keep focus on Retry when the panel is redrawn
+function setWeather(html) {
+  const retryFocused = document.activeElement?.id === 'retry';
+  el('weather').innerHTML = html;
+  if (retryFocused) (el('retry') ?? selectedDay()).focus({preventScroll:true});
+}
 function showWeather() {
   const info = forecast[selected];
-  const weather = el('weather');
   const activity = el('activity');
   const rain = el('rain');
+  // [CHG-20261231-01] Old data is shown after a failed refresh
+  const stale = refreshFailed && Object.keys(forecast).length > 0;
+  const staleStatus = `<div class='status'>Couldn't refresh. <button id='retry'>${loading ? 'Retrying…' : 'Retry'}</button></div>`;
   if (!info) {
     const start = today();
     const end = asDate(start);
     end.setUTCDate(end.getUTCDate() + forecastDays);
     const inRange = selected >= start && selected < keyOf(end);
-    const retry = inRange && !loading;
     const message = !inRange ? 'Outside forecast range' : loading ? 'Checking the forecast…'
       : Object.keys(forecast).length ? 'No forecast for this day' : 'Weather unavailable';
-    const detail = retry ? `<button id='retry'>Retry forecast</button>` : `Daily forecasts cover today and the next ${forecastDays-1} days.`;
-    weather.innerHTML = `<div class='missing'>${message}</div><div class='status'>${detail}</div>`;
-    if (retry) el('retry').onclick = loadWeather;
+    // [CHG-20261231-01][CHG-20261231-04] Refresh status without losing focus
+    const detail = inRange && !loading ? `<button id='retry'>Retry forecast</button>` : `Daily forecasts cover today and the next ${forecastDays-1} days.`;
+    setWeather(`<div class='missing'>${message}</div>${stale && inRange ? staleStatus : `<div class='status'>${detail}</div>`}`);
     activity.textContent = 'Check local conditions before planning outdoor activities.';
     rain.textContent = 'Rain risk unknown. Keep a compact umbrella handy.';
     return;
@@ -253,26 +319,39 @@ function showWeather() {
   const {high,low,code,chance,wind,label} = info;
   const precipitation = chance === null ? 'Rain risk unknown' : `${chance}% precip.`;
   const windSpeed = wind === null ? 'Wind unknown' : `${wind} km/h max`;
-  weather.innerHTML = `<div class='reading'>${weatherIcon(code)}<strong>${temperature(high,'C')}</strong><div><b>${label}</b><small>High ${temperature(high)} · Low ${temperature(low)}</small></div></div><div class='stats'><span>${icon('drop')}${precipitation}</span><span>${icon('wind')}${windSpeed}</span></div>`;
+  // [CHG-20261231-01][CHG-20261231-04][CHG-20261231-07] "Daily high" label and refresh status
+  setWeather(`<div class='reading'>${weatherIcon(code)}<div><strong>${temperature(high,'C')}</strong><small>Daily high</small></div><div><b>${label}</b><small>Low ${temperature(low)}</small></div></div><div class='stats'><span>${icon('drop')}${precipitation}</span><span>${icon('wind')}${windSpeed}</span></div>${stale ? staleStatus : ''}`);
   const icy = label === 'Snow' || label === 'Freezing rain';
   const wet = code >= 50 || chance >= 50;
+  // [CHG-20261231-03] Drizzle wording, hot wet days, fog before cold
+  const drizzle = label === 'Drizzle';
+  const rainPossible = code >= 50 || chance === null || chance >= 20;
   activity.textContent = code >= 90 ? 'Plan indoor activities. Stay indoors if you hear thunder.'
     : wind >= 45 ? 'Strong winds expected. Choose an indoor workout.'
     : icy || (high !== null && high <= 0) ? 'Watch for icy paths. Choose a sheltered route.'
     : high >= 35 ? 'Avoid strenuous activity in the heat. Stay cool and hydrated.'
+    : wet && high >= 30 ? (drizzle ? 'Hot with some drizzle. Walk early, carry water and wear a light rain layer.'
+      : 'Hot with rain likely. Take it easy, stay under cover and drink plenty of water.')
+    : drizzle ? 'Light drizzle. A short walk is fine with a light rain layer.'
     : wet ? 'Try a covered walking route or plan an indoor workout.'
     : [code,high,wind,chance].includes(null) ? 'Forecast incomplete. Check conditions before heading outside.'
     : high >= 30 ? 'Walk early to avoid peak heat. Bring water and sunscreen.'
-    : high < 12 ? 'Bundle up for a short walk and take warm breaks.'
     : label === 'Foggy' ? 'Visibility may be poor. Stick to familiar paths.'
+    : high < 12 ? 'Bundle up for a short walk and take warm breaks.'
     : 'Good outlook for a walk or bike ride. Bring water.';
+  // [CHG-20261231-03] Jacket tip only if rain is possible; drizzle wording
   rain.textContent = code >= 90 ? 'Take a rain jacket. Shelter inside a building during storms.'
     : icy ? 'Wear waterproof boots with good grip and a warm coat.'
-    : wind >= 35 ? 'Choose a hooded jacket instead of an umbrella in strong winds.'
+    : wind >= 35 && rainPossible ? 'Choose a hooded jacket instead of an umbrella in strong winds.'
+    : drizzle ? 'Only light drizzle expected. A small umbrella or rain jacket will do.'
     : wet ? 'Pack an umbrella and waterproof shoes for possible showers.'
-    : chance === null || chance >= 20 ? 'Carry a compact umbrella just in case.'
+    : rainPossible ? 'Carry a compact umbrella just in case.'
     : 'Low rain risk. An umbrella is optional.';
 }
+// [CHG-20261231-01] One handler for both Retry buttons
+el('weather').onclick = event => {
+  if (event.target.id === 'retry' && !loading) loadWeather();
+};
 async function request(url) {
   const response = await fetch(url,{signal:AbortSignal.timeout(12000)});
   if (!response.ok) throw new Error('Weather service unavailable');
@@ -282,16 +361,16 @@ function dailyValue(series, index) {
   const value = series?.[index];
   return Number.isFinite(value) ? Math.round(value) : null;
 }
+// [CHG-20261231-01] Keep old data on failure; only the newest request counts
 async function loadWeather() {
-  const location = city;
+  const requestId = ++latestRequest;
   loading = true;
-  forecast = {};
   render();
   const params = new URLSearchParams({latitude:city.latitude,longitude:city.longitude,timezone:city.timezone,forecast_days:forecastDays,
     daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max'});
   try {
     const {daily} = await request('https://api.open-meteo.com/v1/forecast?' + params);
-    if (location !== city) return;
+    const next = {};
     daily.time.forEach((key,index) => {
       const code = dailyValue(daily.weather_code,index);
       const high = dailyValue(daily.temperature_2m_max,index);
@@ -299,14 +378,26 @@ async function loadWeather() {
       const wind = dailyValue(daily.wind_speed_10m_max,index);
       const chance = dailyValue(daily.precipitation_probability_max,index);
       if ([code,high,low,wind,chance].every(value => value === null)) return;
-      forecast[key] = {code,label:condition(code),high,low,wind,chance};
+      next[key] = {code,label:condition(code),high,low,wind,chance};
     });
+    if (!Object.keys(next).length) throw new Error('Forecast is empty');
+    if (requestId !== latestRequest) return;
+    forecast = next;
+    refreshFailed = false;
   } catch {
-    if (location !== city) return;
-    forecast = {};
+    if (requestId !== latestRequest) return;
+    refreshFailed = true;
   }
   loading = false;
   render();
+}
+// [CHG-20261231-02] Move to the new day after midnight
+function checkDate() {
+  const now = today();
+  if (now === currentDay) return;
+  if (selected === currentDay) selected = now;
+  currentDay = now;
+  loadWeather();
 }
 el('place').onclick = () => el('locations').showModal();
 el('searchForm').onsubmit = async event => {
@@ -329,7 +420,11 @@ el('searchForm').onsubmit = async event => {
           return;
         }
         city = place;
-        if (followToday) selected = today();
+        // [CHG-20261231-01][CHG-20261231-02] Clear old city data, reset today
+        forecast = {};
+        refreshFailed = false;
+        currentDay = today();
+        if (followToday) selected = currentDay;
         el('locations').close();
         loadWeather();
       };
@@ -346,3 +441,6 @@ window.addEventListener('storage',event => {
 syncEntries();
 loadWeather();
 setInterval(loadWeather, 30 * 60 * 1000);
+// [CHG-20261231-02] Check the date every minute and when the tab is shown
+setInterval(checkDate, 60 * 1000);
+document.addEventListener('visibilitychange',() => { if (!document.hidden) checkDate(); });
