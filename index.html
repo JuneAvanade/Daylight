@@ -4,15 +4,23 @@
 <meta name='viewport' content='width=device-width, initial-scale=1'>
 <title>Daylight — Weather calendar</title>
 <link rel='stylesheet' href='style.css'>
+<!-- [CHG-20261231-004] One stylesheet per feature. The editor chat's styles are in style.css. -->
+<link rel='stylesheet' href='agenda.css'>
+<link rel='stylesheet' href='travel-ui.css'>
+<link rel='stylesheet' href='planb.css'>
+<link rel='stylesheet' href='backup.css'>
 <body>
 <header><div class='wrap bar'>
   <div class='brand'><svg viewBox='0 0 48 40' aria-hidden='true'><path d='M10 26a14 14 0 0 1 28 0' fill='#ffb338'/><path d='M24 3v4M8 10l3 3M40 10l-3 3M2 21h4M42 21h4' stroke='#f5a522' stroke-width='3.5' stroke-linecap='round'/><path d='M3 27h42M11 34h26' stroke='currentColor' stroke-width='3.5' stroke-linecap='round'/></svg>Daylight</div>
   <button id='place' data-icon='pin'><span id='city'></span><i data-icon='down'></i></button>
+  <!-- [CHG-20261231-004] Traffic link, filled by travel-ui.js -->
+  <a id='traffic' target='_blank' rel='noopener noreferrer' hidden></a>
   <button class='primary' id='add' data-icon='plus'>Add entry</button>
 </div></header>
 <main class='wrap'>
   <section class='scene' aria-label='Daily weather'>
-    <div class='forecast'><div id='date'></div><div id='weather' aria-live='polite'></div></div>
+    <!-- [CHG-20261231-004] #riskAlert is filled by planb.js -->
+    <div class='forecast'><div id='date'></div><div id='weather' aria-live='polite'></div><div id='riskAlert' aria-live='polite'></div></div>
     <div class='tips'><div><i data-icon='walk'></i><div><b>Activity advice</b><p id='activity'></p></div></div><div><i data-icon='umbrella'></i><div><b>Rain protection</b><p id='rain'></p></div></div></div>
   </section>
   <div class='columns'>
@@ -26,7 +34,7 @@
       <div id='entries'></div>
     </section>
   </div>
-  <footer>Weather by <a href='https://open-meteo.com/' target='_blank' rel='noopener'>Open-Meteo</a> · Entries saved in this browser</footer>
+  <footer>Weather by <a href='https://open-meteo.com/' target='_blank' rel='noopener'>Open-Meteo</a> · Entries saved in this browser<span id='backup'></span></footer>
 </main>
 <!-- [CHG-20261231-10] Dialog name -->
 <dialog id='editor' aria-labelledby='formTitle'><form id='entryForm'>
@@ -42,5 +50,14 @@
   <div class='toolbar'><h2 id='locationTitle'>Weather location</h2><button type='button' data-close data-icon='close' aria-label='Close'></button></div>
   <label>City<input id='query' required minlength='2' placeholder='Search for a city' autofocus></label><button class='primary'>Search</button><div id='results' aria-live='polite'></div>
 </form></dialog>
+<!-- [CHG-20261231-004] Load order matters: core.js first, app.js last -->
+<script src='core.js'></script>
+<script src='travel.js'></script>
+<script src='recurrence.js'></script>
+<script src='agenda.js'></script>
+<script src='editor.js'></script>
+<script src='travel-ui.js'></script>
+<script src='planb.js'></script>
+<script src='backup.js'></script>
 <script src='app.js'></script>
 </body></html>

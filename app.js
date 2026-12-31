@@ -1,84 +1,16 @@
-const el = id => document.getElementById(id);
-const paths = {
-  pin:'M20 10q0 5-8 12Q4 15 4 10a8 8 0 1 1 16 0M15 10a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
-  down:'M6 9l6 6 6-6', left:'M15 6l-6 6 6 6', right:'M9 6l6 6-6 6',
-  plus:'M12 4v16M4 12h16',close:'M5 5l14 14M19 5L5 19',
-  walk:'M16 4a2 2 0 1 1-4 0 2 2 0 1 1 4 0M6 13l1-4 5-2 4 5 4 1M12 7l-2 7 5 3 1 5M10 14l-2 5-4 3',
-  umbrella:'M2 13a10 10 0 0 1 20 0q-3-3-6 0-4-3-8 0-3-3-6 0M12 12v7a2 2 0 0 0 4 0M12 2v1',
-  check:'M20 12v8H4V4h12M9 11l3 3L22 4',note:'M4 3h16v12l-6 6H4zM14 21v-6h6M8 8h8M8 12h4',
-  drop:'M12 2Q5 11 5 15a7 7 0 1 0 14 0q0-4-7-13Z',wind:'M3 8h10a3 3 0 1 0-3-3M2 12h17a3 3 0 1 0-3-3M4 16h9a3 3 0 1 1-3 3'
-};
-function icon(name) {
-  return `<svg aria-hidden='true' viewBox='0 0 24 24' fill='none' stroke='currentColor' stroke-width='1.9' stroke-linecap='round' stroke-linejoin='round'><path d='${paths[name]}'/></svg>`;
-}
+// [CHG-20261231-001] Calendar, weather and startup. Shared helpers, storage and dates are in core.js.
 document.querySelectorAll('[data-icon]').forEach(node => node.insertAdjacentHTML('afterbegin',icon(node.dataset.icon)));
 document.querySelectorAll('[data-close]').forEach(button => button.onclick = () => button.closest('dialog').close());
 
-const entryKey = 'daylight.entries';
-const cityKey = 'daylight.city';
-const saveFailed = 'Changes not saved. Check your browser storage and try again.';
-const conflict = 'This entry was changed or deleted in another tab.';
-function read(key, fallback) {
-  try {
-    const data = localStorage.getItem(key);
-    return data === null ? fallback : JSON.parse(data);
-  } catch { return null; }
-}
-function save(key, value) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-    return true;
-  } catch { return false; }
-}
-function readEntries() {
-  const stored = read(entryKey,[]);
-  if (!Array.isArray(stored)) return null;
-  return stored.map((item,index) => ({id:`legacy-${index}`,revision:0,...item}));
-}
-function syncEntries() {
-  const latest = readEntries();
-  if (latest) entries = latest;
-  el('agendaError').textContent = latest ? '' : 'Could not read your entries. Check browser storage and reload.';
-}
-async function changeEntry(original, replacement) {
-  const commit = () => {
-    const latest = readEntries();
-    if (!latest) return 'failed';
-    const index = original ? latest.findIndex(item => item.id === original.id) : latest.length;
-    if (original && latest[index]?.revision !== original.revision) {
-      entries = latest;
-      return 'conflict';
-    }
-    if (replacement) {
-      latest[index] = {...replacement, id:original?.id ?? crypto.randomUUID(), revision:(original?.revision ?? 0) + 1};
-    } else {
-      latest.splice(index,1);
-    }
-    if (!save(entryKey,latest)) return 'failed';
-    entries = latest;
-    return 'saved';
-  };
-  try {
-    return navigator.locks ? await navigator.locks.request(entryKey,commit) : commit();
-  } catch { return 'failed'; }
-}
-let city = read(cityKey) ?? {name:'Kuala Lumpur',latitude:3.139,longitude:101.687,timezone:'Asia/Kuala_Lumpur'};
-let entries = [];
 const forecastDays = 14;
 let forecast = {};
 let loading = true;
 // [CHG-20261231-01] Refresh state
 let refreshFailed = false;
 let latestRequest = 0;
-let tab = 'All';
-let editing = null;
-const today = () => new Date().toLocaleDateString('sv-SE',{timeZone:city.timezone});
 // [CHG-20261231-02] Remember which day is "today"
 let currentDay = today();
 let selected = currentDay;
-const asDate = key => new Date(key + 'T12:00:00Z');
-const keyOf = date => date.toISOString().slice(0,10);
-const format = (date,options) => date.toLocaleDateString('en-US',{...options,timeZone:'UTC'});
 function select(key) {
   selected = key;
   render();
@@ -136,14 +68,18 @@ function render() {
     // [CHG-20261231-09] Mark today
     if (key === current) day.setAttribute('aria-current','date');
     day.disabled = !inYearRange(date);
-    const types = ['Task','Note'].filter(type => entries.some(item => item.date === key && item.type === type));
+    // [CHG-20261231-004] Includes repeats that are not saved yet, and marks from other modules
+    const items = entriesOn(key);
+    const types = ['Task','Note'].filter(type => items.some(item => item.type === type));
+    const marks = [completionMark(items),planBUi.riskMark(items)].filter(Boolean);
     const info = forecast[key];
     // [CHG-20261231-09] Readable date label
     const summary = info ? `${info.label}, ${info.high === null ? 'high unavailable' : 'high ' + temperature(info.high,'C')}` : '';
     const name = format(date,{weekday:'long',month:'long',day:'numeric',year:'numeric'});
-    day.setAttribute('aria-label',[name,...types.map(type => `has ${type.toLowerCase()}s`),summary].filter(Boolean).join(', '));
+    day.setAttribute('aria-label',[name,...types.map(type => `has ${type.toLowerCase()}s`),...marks.map(mark => mark.label),summary].filter(Boolean).join(', '));
     day.innerHTML = `<span>${date.getUTCDate()}</span><div class='dots'>${types.map(type => `<i class='${type}'></i>`).join('')}</div>`;
     if (info) day.innerHTML += `<small>${weatherIcon(info.code)}${temperature(info.high)}</small>`;
+    for (const {className} of marks) day.append(Object.assign(document.createElement('i'),{className}));
     day.onclick = () => select(key);
     days.append(day);
     date.setUTCDate(date.getUTCDate()+1);
@@ -152,121 +88,9 @@ function render() {
   if (hadFocus) selectedDay().focus({preventScroll:true});
   showAgenda();
   showWeather();
+  // [CHG-20261231-004] Modules redraw their own parts after this
+  document.dispatchEvent(new Event('daylight:render'));
 }
-// [CHG-20261231-04] Focus a task, or the next control available
-function focusEntry(id) {
-  (el(id) ?? el('entries').querySelector('button'))?.focus({preventScroll:true});
-}
-function showAgenda() {
-  document.querySelectorAll('[data-tab]').forEach(button => {
-    button.classList.toggle('active',button.dataset.tab === tab);
-    button.setAttribute('aria-pressed',button.dataset.tab === tab);
-    button.onclick = () => { tab = button.dataset.tab; showAgenda(); };
-  });
-  const list = el('entries');
-  // [CHG-20261231-04] Note focus before the list is rebuilt
-  const hadFocus = list.contains(document.activeElement);
-  const focusedId = document.activeElement?.id;
-  list.replaceChildren();
-  for (const item of entries) {
-    if (item.date !== selected || (tab !== 'All' && tab !== item.type)) continue;
-    const row = document.createElement('div');
-    row.className = 'item';
-    if (item.type === 'Task') {
-      const check = document.createElement('input');
-      check.type = 'checkbox';
-      // [CHG-20261231-04] ID used to restore focus
-      check.id = 'check-' + item.id;
-      check.checked = item.done;
-      check.setAttribute('aria-label','Complete ' + item.text);
-      check.onchange = async () => {
-        const done = check.checked;
-        // [CHG-20261231-04] Disabling drops focus, so note it first.
-        const wasFocused = document.activeElement === check;
-        check.checked = item.done;
-        check.disabled = true;
-        const result = await changeEntry(item,{...item,done});
-        el('agendaError').textContent = result === 'failed' ? saveFailed : result === 'conflict' ? conflict : '';
-        render();
-        // [CHG-20261231-04] Restore focus to the checkbox
-        if (wasFocused && document.activeElement === document.body) focusEntry(check.id);
-      };
-      row.append(check);
-    } else row.innerHTML = icon('note');
-    const edit = document.createElement('button');
-    // [CHG-20261231-04] ID used to restore focus
-    edit.id = 'edit-' + item.id;
-    edit.textContent = item.text;
-    edit.title = 'Edit ' + item.type.toLowerCase();
-    edit.onclick = () => openEditor(item);
-    row.append(edit);
-    list.append(row);
-  }
-  if (!list.children.length) {
-    const noun = tab === 'All' ? 'entry' : tab.toLowerCase();
-    list.innerHTML = `<div class='empty'><img src='notebook.svg' alt=''><b>${tab === 'All' ? 'Nothing planned yet' : `No ${noun}s yet`}</b><p>${tab === 'All' ? 'Add a task or note for this day.' : `Add a ${noun} for this day.`}</p><button>${icon('plus')}Add ${noun}</button></div>`;
-    list.querySelector('button').onclick = () => openEditor();
-  }
-  // [CHG-20261231-04] Restore focus to the list
-  if (hadFocus) focusEntry(focusedId);
-}
-el('quick').onclick = el('add').onclick = () => openEditor();
-// [CHG-20261231-04] The control that opened the editor may have been re-rendered while it was open.
-el('editor').onclose = () => {
-  const focused = document.activeElement;
-  // Focus can still be on a now-hidden dialog control when this runs.
-  if (focused === document.body || el('editor').contains(focused)) selectedDay().focus({preventScroll:true});
-};
-function openEditor(item = null) {
-  editing = item;
-  el('entryError').textContent = '';
-  el('saveButton').textContent = 'Save entry';
-  el('formTitle').textContent = item ? 'Edit entry' : 'Add entry';
-  el('remove').hidden = !item;
-  el('kind').value = item?.type ?? (tab === 'Note' ? 'Note' : 'Task');
-  el('when').value = selected;
-  el('content').value = item?.text ?? '';
-  el('editor').showModal();
-  el('content').focus();
-}
-async function submitChange(draft) {
-  const form = el('entryForm');
-  if (form.inert) return;
-  form.inert = true;
-  const result = await changeEntry(editing,draft);
-  form.inert = false;
-  if (result === 'failed') {
-    el('entryError').textContent = saveFailed;
-    if (draft) el('saveButton').textContent = 'Retry save';
-    return;
-  }
-  el('agendaError').textContent = '';
-  if (result === 'conflict') {
-    editing = null;
-    el('formTitle').textContent = 'Save a copy';
-    el('entryError').textContent = conflict + ' Close to see the latest entries, or save this draft separately.';
-    el('saveButton').textContent = 'Save as new';
-    el('remove').hidden = true;
-  } else {
-    el('editor').close();
-    if (draft) {
-      if (tab !== draft.type) tab = 'All';
-      selected = draft.date;
-    }
-  }
-  render();
-}
-el('entryForm').onsubmit = event => {
-  event.preventDefault();
-  const text = el('content').value.trim();
-  if (!text) return el('content').focus();
-  const type = el('kind').value;
-  const date = el('when').value;
-  submitChange({text,type,date,done:type === 'Task' && !!editing?.done});
-};
-el('remove').onclick = () => {
-  if (editing && confirm('Delete this entry?')) submitChange(null);
-};
 
 function temperature(value, unit = '') {
   return value === null ? '—' : `${value}°${unit}`;
@@ -439,8 +263,15 @@ window.addEventListener('storage',event => {
   render();
 });
 syncEntries();
+recurrenceEngine.catchUp();
 loadWeather();
 setInterval(loadWeather, 30 * 60 * 1000);
+// [CHG-20261231-004] Once a minute: new day, repeats now due, and time-based status
+function tick() {
+  checkDate();
+  recurrenceEngine.catchUp();
+  document.dispatchEvent(new Event('daylight:tick'));
+}
 // [CHG-20261231-02] Check the date every minute and when the tab is shown
-setInterval(checkDate, 60 * 1000);
-document.addEventListener('visibilitychange',() => { if (!document.hidden) checkDate(); });
+setInterval(tick, 60 * 1000);
+document.addEventListener('visibilitychange',() => { if (!document.hidden) tick(); });

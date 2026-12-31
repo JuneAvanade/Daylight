@@ -1,0 +1,2 @@
+/* [CHG-20261231-004] Owner: agenda chat. Lines added by other modules sit under the task title. */
+.item{flex-wrap:wrap}.details{flex:0 0 100%;padding-left:26px;font-size:13px;color:var(--muted)}
