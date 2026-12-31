@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang='en'>
+<meta charset='utf-8'>
+<title>Recurrence engine tests</title>
+<body>
+<p id='agendaError'></p>
+<pre id='output'>Tests did not run. Check the browser console.</pre>
+<script>
+// Memory stands in for localStorage, so the app's saved entries are never touched.
+const memory = new Map();
+const fakeStorage = {writes:0,
+  getItem:key => memory.get(key) ?? null,
+  setItem(key,value) { this.writes++; memory.set(key,String(value)); }};
+Object.defineProperty(window,'localStorage',{value:fakeStorage});
+</script>
+<script src='core.js'></script>
+<script src='recurrence.js'></script>
+<script>
+// [CHG-20261231-201][CHG-20261231-202][CHG-20261231-203][CHG-20261231-204] Open this file in a browser to run the tests.
+let renders = 0;
+function render() { renders++; }
+const results = [];
+function check(name, actual, expected) {
+  const got = JSON.stringify(actual);
+  const want = JSON.stringify(expected);
+  results.push(got === want ? `PASS ${name}` : `FAIL ${name}\n  expected ${want}\n  actual   ${got}`);
+  report('Still running');
+}
+// Shown after every check, so a stalled test run is easy to find
+function report(state) {
+  const failed = results.filter(line => line.startsWith('FAIL')).length;
+  document.getElementById('output').textContent = [`${state}: ${results.length - failed} passed, ${failed} failed`,...results].join('\n');
+}
+const rule = (id,frequency,start,extra) => ({id,revision:1,type:'Series',frequency,start,until:'',excluded:[],template:{text:id},...extra});
+function load(...records) {
+  memory.set(entryKey,JSON.stringify(records));
+  syncEntries();
+}
+const dates = (from,to) => recurrenceEngine.upcoming(from,to).map(item => item.date);
+const on = day => entriesOn(day);
+const first = day => on(day)[0];
+const counts = (...days) => days.map(day => on(day).length);
+const click = choice => document.querySelector(`dialog[open] button[value='${choice}']`).click();
+// Calls commit and answers its question
+function answer(choice, original, draft) {
+  const result = recurrenceEngine.commit(original,draft);
+  click(choice);
+  return result;
+}
+
+async function run() {
+  if (localStorage !== fakeStorage) throw new Error('Not running against real storage.');
+
+  load(rule('d','daily','2095-12-30',{until:'2096-01-02'}));
+  check('daily: start to until, over a year end',dates('2095-12-01','2096-02-01'),['2095-12-30','2095-12-31','2096-01-01','2096-01-02']);
+  load(rule('w','weekly','2095-12-30'));
+  check('weekly: same weekday, far from start',dates('2096-03-01','2096-03-14'),['2096-03-02','2096-03-09']);
+  load(rule('m','monthly','2095-01-31'));
+  check('monthly: short months use their last day without drifting',dates('2095-01-01','2095-05-31'),['2095-01-31','2095-02-28','2095-03-31','2095-04-30','2095-05-31']);
+  check('monthly: leap-year February',dates('2096-02-01','2096-02-29'),['2096-02-29']);
+  load(rule('leap','monthly','2096-02-29'));
+  check('monthly from 29 February',dates('2097-02-01','2097-03-31'),['2097-02-28','2097-03-29']);
+  load(rule('end','monthly','9999-11-30'));
+  check('stops after year 9999',dates('9999-11-01','9999-12-31'),['9999-11-30','9999-12-30']);
+  load({id:'bad',type:'Series'},rule('ok','daily','2095-01-01'));
+  check('a damaged rule is ignored',dates('2095-01-01','2095-01-01'),['2095-01-01']);
+
+  load(rule('gym','weekly','2095-01-03',{template:{text:'Gym',time:'19:00',deadlineDate:'2095-01-04',checklist:[{id:'a',text:'Shoes',done:true}]}}));
+  const gym = first('2095-01-10');
+  check('fixed ID, fresh checklist, same deadline gap',[gym.id,gym.revision,gym.virtual,gym.occurrenceDate,gym.checklist[0].done,gym.deadlineDate],['gym:2095-01-10',0,true,'2095-01-10',false,'2095-01-11']);
+
+  // 2095-01-03 is a Monday.
+  load(rule('r','daily','2095-01-03',{template:{text:'Routine',checklist:[{id:'a',text:'Stretch'}]}}));
+  const monday = first('2095-01-03');
+  await changeEntry(monday,{...monday,done:true,checklist:[{...monday.checklist[0],done:true}]});
+  syncEntries();
+  check('completing Monday leaves Tuesday open',['2095-01-03','2095-01-04'].map(day => [first(day).done,first(day).checklist[0].done]),[[true,true],[false,false]]);
+  check('the saved day is not built again',counts('2095-01-03'),[1]);
+  const tuesday = first('2095-01-04');
+  await changeEntry(tuesday,{...tuesday,date:'2095-01-07'});
+  check('moving one occurrence leaves the series alone',[counts('2095-01-04','2095-01-05'),on('2095-01-07').map(item => item.occurrenceDate).sort()],[[0,1],['2095-01-04','2095-01-07']]);
+
+  const now = today();
+  const days = [addDays(now,-2),addDays(now,-1),now];
+  const plain = {id:'p',revision:1,type:'Task',text:'Plain',date:days[0],done:false};
+  const note = {id:'n',revision:1,type:'Note',text:'Note',date:now};
+  load(plain,note,rule('due','daily',days[0]));
+  renders = 0;
+  await Promise.all([recurrenceEngine.catchUp(),recurrenceEngine.catchUp()]);
+  syncEntries();
+  await recurrenceEngine.catchUp();
+  check('due repeats are saved once, also after a refresh',readEntries().filter(item => item.seriesId).map(item => item.id),days.map(day => `due:${day}`));
+  check('the screen is redrawn once',renders,1);
+  check('other tasks and notes are untouched',readEntries().slice(0,2),[plain,note]);
+  const writes = fakeStorage.writes;
+  await recurrenceEngine.catchUp();
+  check('nothing due means nothing written',fakeStorage.writes - writes,0);
+
+  load(rule('del','daily',days[0]));
+  await recurrenceEngine.catchUp();
+  await answer('one',first(days[1]),null);
+  await recurrenceEngine.catchUp();
+  check('a deleted occurrence is not recreated',counts(...days),[1,0,1]);
+
+  load(plain);
+  const single = first(days[0]);
+  check('a single task saves without asking',[await recurrenceEngine.commit(single,{...single,text:'Edited'}),!!document.querySelector('dialog'),readEntries().length,first(days[0]).text],['saved',false,1,'Edited']);
+
+  load({id:'bill',revision:1,type:'Task',text:'Pay bill',date:'2095-01-31',done:true});
+  const bill = first('2095-01-31');
+  check('a task turned into a repeat is saved',await recurrenceEngine.commit(bill,{...bill,repeat:{frequency:'monthly',until:''}}),'saved');
+  check('it keeps its ID and completion, later ones start open',[first('2095-01-31').id,first('2095-01-31').done,first('2095-02-28').done],['bill',true,false]);
+  check('the form can read the repeat',recurrenceEngine.repeatOf(first('2095-02-28')),{frequency:'monthly',until:''});
+  const february = first('2095-02-28');
+  await answer('future',february,{...february,time:'08:00'});
+  check('a split in a short month keeps day 31',['2095-01-31','2095-02-28','2095-03-31','2095-04-30'].map(day => first(day)?.time),['','08:00','08:00','08:00']);
+  check('no extra copy on 28 March',counts('2095-03-28'),[0]);
+
+  load(rule('o','weekly','2095-01-03'));
+  const second = first('2095-01-10');
+  await answer('one',second,{...second,text:'Changed',date:'2095-01-11'});
+  check('this one only',[counts('2095-01-10'),first('2095-01-11').text,first('2095-01-17').text],[[0],'Changed','o']);
+
+  load(rule('s','daily','2095-03-01',{template:{text:'Old',checklist:[{id:'a',text:'A'}]}}));
+  const fifth = first('2095-03-05');
+  await changeEntry(fifth,{...fifth,checklist:[{id:'a',text:'A',done:true}]});
+  const sixth = first('2095-03-06');
+  await changeEntry(sixth,{...sixth,done:true});
+  const third = first('2095-03-03');
+  await answer('future',third,{...third,text:'New'});
+  check('this and future ones change, earlier ones don\'t',['2095-03-02','2095-03-03','2095-03-05','2095-03-09'].map(day => first(day).text),['Old','New','New','New']);
+  check('later progress is kept, one per day',[first('2095-03-05').checklist[0].done,counts('2095-03-03','2095-03-05')],[true,[1,1]]);
+  check('a completed later one keeps its content',[first('2095-03-06').text,first('2095-03-06').done,counts('2095-03-06')],['Old',true,[1]]);
+  const seventh = first('2095-03-07');
+  await changeEntry(seventh,{...seventh,done:true});
+  await answer('future',first('2095-03-02'),null);
+  check('deleting from an older part ends newer ones, keeping completed',counts('2095-03-01','2095-03-02','2095-03-05','2095-03-07','2095-03-09'),[1,0,0,1,0]);
+
+  load(rule('mv','weekly','2095-01-03'));
+  const moving = first('2095-01-10');
+  await answer('future',moving,{...moving,date:'2095-01-12'});
+  check('moving this and future ones moves the schedule',counts('2095-01-03','2095-01-10','2095-01-12','2095-01-17','2095-01-19'),[1,0,1,0,1]);
+
+  load(rule('st','daily','2095-01-03'));
+  const stopping = first('2095-01-04');
+  const stopped = recurrenceEngine.commit(stopping,{...stopping,repeat:null});
+  check('a repeat change offers no "this one only"',[...document.querySelectorAll('dialog[open] button')].map(button => button.value),['future','']);
+  click('future');
+  await stopped;
+  check('stopping the repeat keeps this one as a single task',[counts('2095-01-03','2095-01-04','2095-01-05'),first('2095-01-04').seriesId],[[1,1,0],'']);
+
+  load(rule('c','daily','2095-01-03'));
+  const open = first('2095-01-04');
+  const before = memory.get(entryKey);
+  check('cancel writes nothing',[await answer('',open,{...open,text:'x'}),memory.get(entryKey) === before],['cancelled',true]);
+  memory.set(entryKey,JSON.stringify([rule('c','daily','2095-01-03',{template:{text:'Changed elsewhere'}})]));
+  check('a repeat changed in another tab is a conflict',await answer('one',open,{...open,text:'x'}),'conflict');
+
+  load(rule('a','daily','2095-01-03',{excluded:['2095-01-05']}),rule('b','monthly','2095-01-15'),rule('gone','daily','2094-01-01',{until:'2094-01-31'}));
+  check('next date of each running repeat',recurrenceEngine.nextAfter('2095-01-04').map(item => item.id),['a:2095-01-06','b:2095-01-15']);
+}
+
+run().catch(error => results.push(`FAIL ${error.stack}`)).finally(() => report('Finished'));
+</script>
+</body></html>
