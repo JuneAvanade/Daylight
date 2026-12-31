@@ -189,11 +189,15 @@ function dailyValue(series, index) {
 async function loadWeather() {
   const requestId = ++latestRequest;
   loading = true;
-  render();
   const params = new URLSearchParams({latitude:city.latitude,longitude:city.longitude,timezone:city.timezone,forecast_days:forecastDays,
-    daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max'});
+    daily:'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,wind_speed_10m_max',
+    hourly:'precipitation_probability'});
+  // [CHG-20261231-401] One reply serves the daily forecast and timed activities in this city.
+  // It is tracked before render(), so a redraw doesn't request the same hours again.
+  const reply = rainForecast.track(city,request('https://api.open-meteo.com/v1/forecast?' + params));
+  render();
   try {
-    const {daily} = await request('https://api.open-meteo.com/v1/forecast?' + params);
+    const {daily} = await reply;
     const next = {};
     daily.time.forEach((key,index) => {
       const code = dailyValue(daily.weather_code,index);

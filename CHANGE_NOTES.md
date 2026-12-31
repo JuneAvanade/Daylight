@@ -53,3 +53,15 @@ To trace a change, search the project (Ctrl+Shift+F) for its Change ID. You will
 | CHG-20261231-004 | Task 6 | Foundation | Places for the other chats to connect: placeholder scripts and stylesheets, empty spots on the page, agenda lines, calendar marks, redraw and every-minute events. The page now loads the travel engine. | [index.html](./index.html), [app.js](./app.js), [agenda.js](./agenda.js), [agenda.css](./agenda.css), [recurrence.js](./recurrence.js), [travel-ui.js](./travel-ui.js), [planb.js](./planb.js), [backup.js](./backup.js) | Tested |
 
 **Status:** tested in the built-in browser with a faked forecast. Old and new builds gave the same screens and saved data, with identical screenshots at 1280, 900 and 375 px. Not tested: a real phone and a real screen reader.
+
+## Phase 1, Chat 04: Hourly weather engine
+
+- **Before changes:** Git commit `e01422b`
+- **After changes:** Not committed yet
+- **Change IDs:** numbers starting with 4 belong to Chat 04
+
+| Change ID | Review item | Type | Change | Files | Status |
+|---|---|---|---|---|---|
+| CHG-20261231-401 | Hourly rain | New feature | Rain chance for a timed activity at any saved place and time zone. The city forecast request now includes hourly data, and other places are requested only when needed. Missing data is reported as unavailable, not 0%. Nothing new on screen yet. | [rain-forecast.js](./rain-forecast.js), [app.js](./app.js), [index.html](./index.html) | Tested |
+
+**Status:** tested in Edge with live and simulated Open-Meteo replies. Not tested: other browsers.
